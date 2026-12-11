@@ -1,0 +1,72 @@
+'use strict';
+// Tema ir akcentinė spalva. Kraunama <head> dalyje, kad nebūtų „mirksėjimo“.
+(function () {
+  const ACC = [
+    { n: 'Mėtinė', d: '#7ee0c0', l: '#0d7f62' },
+    { n: 'Koralas', d: '#ff8a73', l: '#c8432b' },
+    { n: 'Alyvinė', d: '#b3a2ff', l: '#6a4bd1' },
+    { n: 'Gintaras', d: '#f0b84a', l: '#8f5c00' },
+    { n: 'Mėlyna', d: '#6fa8ff', l: '#2a67cc' },
+    { n: 'Rožinė', d: '#ff8fc8', l: '#c02a82' },
+    { n: 'Žalia', d: '#7ddc6f', l: '#2a7d1c' },
+    { n: 'Raudona', d: '#ff6b6b', l: '#c4262e' },
+    { n: 'Žydra', d: '#62d6f0', l: '#0c7a99' },
+    { n: 'Violetinė', d: '#c58bff', l: '#7a2fc7' },
+    { n: 'Dešimtukas', d: '#86AF9A', l: '#164A3C' },
+  ];
+  const SIZES = [{ n: 'Mažas', z: 0.92 }, { n: 'Įprastas', z: 1 }, { n: 'Didelis', z: 1.1 }, { n: 'Labai didelis', z: 1.2 }];
+  const store = {
+    get: (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* privatus režimas */ } },
+  };
+  const lum = (h) => {
+    const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const [r, g, b] = [1, 3, 5].map((i) => f(parseInt(h.substr(i, 2), 16)));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  // Teksto spalva ant akcento: juoda arba balta, kurios kontrastas didesnis.
+  const ink = (h) => {
+    const a = lum(h), c = (x) => (Math.max(a, x) + 0.05) / (Math.min(a, x) + 0.05);
+    return c(lum('#0b0c0f')) >= c(1) ? '#0b0c0f' : '#ffffff';
+  };
+  const mq = window.matchMedia('(prefers-color-scheme: light)');
+  // Pagal nutylėjimą tema kaip įrenginyje: šviesiame – balta, tamsiame – juoda. Neprisijungęs visada mato ją su logotipo žalia;
+  // savo temą ir spalvas gali rinktis tik prisijungęs.
+  let guest = store.get('mk_in', '') !== '1';
+  const T = {
+    ACC,
+    get pref() { if (guest) return 'auto'; const v = store.get('mk_theme', 'auto'); return ['dark', 'black', 'light', 'auto'].includes(v) ? v : 'auto'; },
+    setGuest(g) { if (g === guest) return; guest = g; store.set('mk_in', g ? '' : '1'); T.apply(); },
+    get acc() { if (guest) return 10; const i = Number(store.get('mk_acc', '10')); return ACC[i] || (i === -1 && T.custom) ? i : 10; },
+    get custom() { const v = store.get('mk_custom', ''); return /^#[0-9a-f]{6}$/i.test(v) ? v : ''; },
+    get size() { const i = Number(store.get('mk_size', '1')); return SIZES[i] ? i : 1; },
+    get motion() { return store.get('mk_motion', '1') === '1'; },
+    get compact() { return store.get('mk_compact', '0') === '1'; },
+    get snow() { return store.get('mk_snow', '1') === '1'; }, // kalėdinis sniegas (gruodį–sausio 6 d.)
+    SIZES,
+    get effective() { return T.pref === 'auto' ? (mq.matches ? 'light' : 'dark') : (T.pref === 'black' ? 'dark' : T.pref); },
+    get black() { return T.pref === 'black' || (T.pref === 'auto' && !mq.matches); }, // tamsiame įrenginyje – juodas fonas
+    set(pref, acc, extra) { if (pref) store.set('mk_theme', pref); if (acc != null) store.set('mk_acc', String(acc));
+      if (extra) for (const k in extra) store.set('mk_' + k, String(extra[k]));
+      // tema ar spalva keičiasi sklandžiai (be blyksnio), jei naršyklė moka ir judesiai neišjungti; renkantis savą spalvą – iškart
+      const smooth = !extra && (pref || acc != null) && document.startViewTransition && T.motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (smooth) document.startViewTransition(() => T.apply()); else T.apply(); },
+    apply() {
+      const t = T.effective, root = document.documentElement;
+      const a = T.acc === -1 ? T.custom : ACC[T.acc][t === 'light' ? 'l' : 'd'];
+      root.dataset.theme = t;
+      root.dataset.black = T.black ? '1' : '';
+      root.dataset.motion = T.motion ? '' : 'off';
+      root.dataset.compact = T.compact ? '1' : '';
+      root.style.zoom = String(SIZES[T.size].z);
+      root.style.setProperty('--zoom', String(SIZES[T.size].z));
+      root.style.setProperty('--acc', a);
+      root.style.setProperty('--acc-ink', ink(a));
+      const m = document.querySelector('meta[name=theme-color]');
+      if (m) m.setAttribute('content', t === 'light' ? '#FBFBF8' : (T.black ? '#000000' : '#141615'));
+    },
+  };
+  window.Theme = T;
+  if (mq.addEventListener) mq.addEventListener('change', () => { if (T.pref === 'auto') T.apply(); });
+  T.apply();
+})();
